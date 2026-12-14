@@ -1,0 +1,59 @@
+app_version: 4.1.2
+capabilities:
+- description: Monica is able to change file ownership arbitrarily
+  name: CHOWN
+- description: Monica is able to bypass file permission checks
+  name: DAC_OVERRIDE
+- description: Monica is able to bypass permission checks for file operations
+  name: FOWNER
+- description: Monica is able to bind to privileged ports (< 1024)
+  name: NET_BIND_SERVICE
+- description: Monica is able to change group ID of processes
+  name: SETGID
+- description: Monica is able to change user ID of processes
+  name: SETUID
+categories:
+- productivity
+changelog_url: https://github.com/monicahq/monica/releases
+date_added: '2026-12-14'
+description: Monica is a personal relationship manager for keeping track of interactions with friends and family.
+home: https://www.monicahq.com/
+host_mounts: []
+icon: https://media.sys.truenas.net/apps/monica/icons/icon.png
+keywords:
+- crm
+- contacts
+- relationships
+lib_version: 2.3.23
+lib_version_hash: 949ebc23c5cae2ee0782dd88c4a4c7dd41de0f423a298b05806ac925954e07ce
+maintainers:
+- email: dev@truenas.com
+  name: truenas
+  url: https://www.truenas.com/
+name: monica
+risks: []
+run_as_context:
+- description: Container [mariadb] runs as non-root user and group.
+  gid: 999
+  group_name: Host group is [docker]
+  uid: 999
+  user_name: Host user is [netdata]
+- description: Container [monica] runs as root user and group.
+  gid: 0
+  group_name: Host group is [root]
+  uid: 0
+  user_name: Host user is [root]
+- description: Container [scheduler] runs as non-root user and group.
+  gid: 33
+  group_name: Host group is [www-data]
+  uid: 33
+  user_name: Host user is [www-data]
+screenshots: []
+sources:
+- https://apps.truenas.com/catalog/monica_community/
+- https://github.com/monicahq/docker
+- https://github.com/monicahq/monica
+- https://hub.docker.com/_/monica
+title: Monica
+train: community
+version: 1.0.0

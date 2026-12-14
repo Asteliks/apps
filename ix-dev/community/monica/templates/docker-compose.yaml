@@ -1,0 +1,59 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+{% set app_net = tpl.networks.create_internal("monica-net") %}
+{% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
+{% set db_config = {
+  "user": values.consts.db_user,
+  "password": values.monica.db_password,
+  "root_password": values.monica.db_root_password,
+  "database": values.consts.db_name,
+  "volume": values.storage.mariadb_data,
+} %}
+{% set db = tpl.deps.mariadb(values.consts.mariadb_container_name, "mariadb_image", db_config, perms) %}
+{% do db.container.add_network(app_net) %}
+
+{% set app = tpl.add_container(values.consts.app_container_name, "image") %}
+{% do app.add_network(app_net) %}
+{# The upstream Apache entrypoint initializes storage, migrates the database and starts Apache as root. #}
+{% do app.add_caps(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID", "NET_BIND_SERVICE"]) %}
+{% do app.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
+{% do app.healthcheck.set_test("curl", {"port": 80, "path": "/"}) %}
+{% do app.healthcheck.set_start_period(180) %}
+{% do app.add_port(values.network.web_port, {"container_port": 80}) %}
+{% do app.add_storage("/var/www/html/storage", values.storage.data) %}
+{% do perms.add_or_skip_action("monica-data", values.storage.data, {"uid": 33, "gid": 33, "mode": "check"}) %}
+
+{# Run Laravel's scheduler separately after the web container has completed migrations. #}
+{% set scheduler = tpl.add_container(values.consts.scheduler_container_name, "image") %}
+{% do scheduler.set_user(33, 33) %}
+{% do scheduler.add_network(app_net) %}
+{% do scheduler.depends.add_dependency(values.consts.app_container_name, "service_healthy") %}
+{% do scheduler.add_storage("/var/www/html/storage", values.storage.data) %}
+{% do scheduler.set_command(["sh", "-c", "while true; do php /var/www/html/artisan schedule:run -v; sleep 60; done"]) %}
+{% do scheduler.healthcheck.disable() %}
+
+{% for c in [app, scheduler] %}
+  {% do c.environment.add_env("APP_ENV", "production") %}
+  {% do c.environment.add_env("APP_DEBUG", false) %}
+  {% do c.environment.add_env("APP_KEY", values.monica.app_key) %}
+  {% do c.environment.add_env("HASH_SALT", values.monica.hash_salt) %}
+  {% do c.environment.add_env("APP_URL", values.monica.app_url) %}
+  {% do c.environment.add_env("APP_DISABLE_SIGNUP", values.monica.disable_signup) %}
+  {% do c.environment.add_env("DB_CONNECTION", "mysql") %}
+  {% do c.environment.add_env("DB_HOST", values.consts.mariadb_container_name) %}
+  {% do c.environment.add_env("DB_PORT", 3306) %}
+  {% do c.environment.add_env("DB_DATABASE", values.consts.db_name) %}
+  {% do c.environment.add_env("DB_USERNAME", values.consts.db_user) %}
+  {% do c.environment.add_env("DB_PASSWORD", values.monica.db_password) %}
+  {% do c.environment.add_user_envs(values.monica.additional_envs) %}
+{% endfor %}
+
+{% for store in values.storage.additional_storage %}
+  {% do app.add_storage(store.mount_path, store) %}
+{% endfor %}
+{% if perms.has_actions() %}
+  {% do perms.activate() %}
+  {% do app.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+  {% do db.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
+{% endif %}
+{% do tpl.portals.add(values.network.web_port) %}
+{{ tpl.render() | tojson }}
