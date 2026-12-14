@@ -41,8 +41,8 @@ questions:
         private: true
     - variable: app_url
       label: App URL
-      description: Public URL including scheme and port, for example http://nas.example.com:30659. Use the external HTTPS
-        URL behind a reverse proxy.
+      description: Public HTTPS URL including port, for example https://nas.example.com:30659. The certificate must match
+        the host.
       schema:
         type: string
         required: true
@@ -203,6 +203,8 @@ questions:
                           description: mariadb
                         - value: scheduler
                           description: scheduler
+                        - value: nginx
+                          description: nginx
                     - variable: config
                       label: Container Network Configuration
                       schema:
@@ -251,6 +253,14 @@ questions:
                           schema:
                             type: int
                             'null': true
+    - variable: certificate_id
+      label: TLS Certificate
+      description: Required for the HTTPS Web UI. Select a certificate matching the App URL hostname.
+      schema:
+        type: int
+        required: true
+        $ref:
+        - definitions/certificate
 - variable: storage
   label: ''
   group: Storage Configuration
@@ -664,6 +674,8 @@ questions:
                   description: mariadb
                 - value: scheduler
                   description: scheduler
+                - value: nginx
+                  description: nginx
 - variable: resources
   label: ''
   group: Resources Configuration

@@ -43,6 +43,11 @@ run_as_context:
   group_name: Host group is [root]
   uid: 0
   user_name: Host user is [root]
+- description: Container [nginx] runs as non-root user and group.
+  gid: 101
+  group_name: Host group is [systemd-timesync]
+  uid: 101
+  user_name: Host user is [systemd-timesync]
 - description: Container [scheduler] runs as non-root user and group.
   gid: 33
   group_name: Host group is [www-data]
@@ -56,4 +61,4 @@ sources:
 - https://hub.docker.com/_/monica
 title: Monica
 train: community
-version: 1.0.0
+version: 1.0.1

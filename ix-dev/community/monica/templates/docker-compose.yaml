@@ -1,4 +1,11 @@
+{% from "macros/nginx.conf" import nginx_config %}
 {% set tpl = ix_lib.base.render.Render(values) %}
+{% if not values.monica.app_url.startswith("https://") %}
+  {% do tpl.funcs.fail("Monica requires an HTTPS App URL in production") %}
+{% endif %}
+{% if not values.network.certificate_id %}
+  {% do tpl.funcs.fail("Monica requires a TLS certificate for its Web UI") %}
+{% endif %}
 {% set app_net = tpl.networks.create_internal("monica-net") %}
 {% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
 {% set db_config = {
@@ -18,18 +25,29 @@
 {% do app.depends.add_dependency(values.consts.mariadb_container_name, "service_healthy") %}
 {% do app.healthcheck.set_test("curl", {"port": 80, "path": "/"}) %}
 {% do app.healthcheck.set_start_period(180) %}
-{% do app.add_port(values.network.web_port, {"container_port": 80}) %}
 {% do app.add_storage("/var/www/html/storage", values.storage.data) %}
 {% do perms.add_or_skip_action("monica-data", values.storage.data, {"uid": 33, "gid": 33, "mode": "check"}) %}
 
 {# Run Laravel's scheduler separately after the web container has completed migrations. #}
 {% set scheduler = tpl.add_container(values.consts.scheduler_container_name, "image") %}
 {% do scheduler.set_user(33, 33) %}
+{% do scheduler.set_grace_period(60) %}
 {% do scheduler.add_network(app_net) %}
 {% do scheduler.depends.add_dependency(values.consts.app_container_name, "service_healthy") %}
 {% do scheduler.add_storage("/var/www/html/storage", values.storage.data) %}
-{% do scheduler.set_command(["sh", "-c", "while true; do php /var/www/html/artisan schedule:run -v; sleep 60; done"]) %}
+{% do scheduler.set_command(["sh", "-c", "trap 'exit 0' WINCH TERM INT; while true; do php /var/www/html/artisan schedule:run -v; sleep 60 & wait $!; done"]) %}
 {% do scheduler.healthcheck.disable() %}
+
+{% set nginx = tpl.add_container(values.consts.nginx_container_name, "nginx_image") %}
+{% do nginx.set_user(101, 101) %}
+{% do nginx.add_network(app_net) %}
+{% do nginx.depends.add_dependency(values.consts.app_container_name, "service_healthy") %}
+{% do nginx.configs.add("nginx.conf", nginx_config(), "/etc/nginx/conf.d/default.conf") %}
+{% set cert = values.ix_certificates[values.network.certificate_id] %}
+{% do nginx.configs.add("tls-cert", cert.certificate, "/etc/nginx/certs/cert.pem") %}
+{% do nginx.configs.add("tls-key", cert.privatekey, "/etc/nginx/certs/key.pem") %}
+{% do nginx.healthcheck.set_test("curl", {"port": 8443, "scheme": "https", "path": "/"}) %}
+{% do nginx.add_port(values.network.web_port, {"container_port": 8443}) %}
 
 {% for c in [app, scheduler] %}
   {% do c.environment.add_env("APP_ENV", "production") %}
@@ -55,5 +73,5 @@
   {% do app.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do db.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
-{% do tpl.portals.add(values.network.web_port) %}
+{% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
 {{ tpl.render() | tojson }}
