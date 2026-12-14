@@ -61,4 +61,4 @@ sources:
 - https://hub.docker.com/_/monica
 title: Monica
 train: community
-version: 1.0.1
+version: 1.0.2

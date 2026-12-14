@@ -18,6 +18,7 @@ network:
     bind_mode: published
     port_number: 30659
   certificate_id: '1'
+  tls_mode: builtin
 storage:
   data:
     type: host_path

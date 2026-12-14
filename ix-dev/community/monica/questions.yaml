@@ -48,11 +48,12 @@ questions:
         required: true
     - variable: app_key
       label: App Key
-      description: 'A random, secret 32-character key. Keep a backup: changing it makes encrypted data unreadable.'
+      description: 'Generate a key with: echo -n "base64:"; openssl rand -base64 32. Keep a backup and never change it without
+        a migration. A 32-character ASCII key is also accepted.'
       schema:
         type: string
         min_length: 32
-        max_length: 32
+        max_length: 51
         default: ''
         required: true
         private: true
@@ -253,14 +254,32 @@ questions:
                           schema:
                             type: int
                             'null': true
+    - variable: tls_mode
+      label: HTTPS Termination
+      description: Monica requires HTTPS. Use a TrueNAS certificate for built-in HTTPS, or use an external HTTPS reverse proxy.
+        In external proxy mode this port serves unencrypted HTTP and must be restricted to the trusted proxy; it is not a
+        directly usable browser URL.
+      schema:
+        type: string
+        required: true
+        default: builtin
+        enum:
+        - value: external_proxy
+          description: HTTP backend behind an external HTTPS reverse proxy
+        - value: builtin
+          description: Built-in HTTPS with a TrueNAS certificate
     - variable: certificate_id
       label: TLS Certificate
-      description: Required for the HTTPS Web UI. Select a certificate matching the App URL hostname.
+      description: Required for built-in HTTPS. The certificate must match the App URL hostname.
       schema:
         type: int
-        required: true
         $ref:
         - definitions/certificate
+        'null': true
+        show_if:
+        - - tls_mode
+          - '='
+          - builtin
 - variable: storage
   label: ''
   group: Storage Configuration

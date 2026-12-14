@@ -3,8 +3,16 @@
 {% if not values.monica.app_url.startswith("https://") %}
   {% do tpl.funcs.fail("Monica requires an HTTPS App URL in production") %}
 {% endif %}
-{% if not values.network.certificate_id %}
-  {% do tpl.funcs.fail("Monica requires a TLS certificate for its Web UI") %}
+{% set tls_mode = values.network.tls_mode | default("builtin") %}
+{% set tls_enabled = tls_mode == "builtin" %}
+{% if tls_mode not in ["builtin", "external_proxy"] %}
+  {% do tpl.funcs.fail("Invalid Monica TLS mode") %}
+{% endif %}
+{% if tls_enabled and not values.network.certificate_id %}
+  {% do tpl.funcs.fail("Select a TLS certificate when using built-in HTTPS") %}
+{% endif %}
+{% if not tpl.funcs.match_regex(values.monica.app_key, "^(?:(?!base64:)[!-~]{32}|base64:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=)\\Z") %}
+  {% do tpl.funcs.fail("App Key must be 32 printable ASCII characters or a base64-encoded 32-byte key") %}
 {% endif %}
 {% set app_net = tpl.networks.create_internal("monica-net") %}
 {% set perms = tpl.deps.perms(values.consts.perms_container_name) %}
@@ -42,12 +50,15 @@
 {% do nginx.set_user(101, 101) %}
 {% do nginx.add_network(app_net) %}
 {% do nginx.depends.add_dependency(values.consts.app_container_name, "service_healthy") %}
-{% do nginx.configs.add("nginx.conf", nginx_config(), "/etc/nginx/conf.d/default.conf") %}
-{% set cert = values.ix_certificates[values.network.certificate_id] %}
-{% do nginx.configs.add("tls-cert", cert.certificate, "/etc/nginx/certs/cert.pem") %}
-{% do nginx.configs.add("tls-key", cert.privatekey, "/etc/nginx/certs/key.pem") %}
-{% do nginx.healthcheck.set_test("curl", {"port": 8443, "scheme": "https", "path": "/"}) %}
-{% do nginx.add_port(values.network.web_port, {"container_port": 8443}) %}
+{% do nginx.configs.add("nginx.conf", nginx_config(tls_enabled), "/etc/nginx/conf.d/default.conf") %}
+{% if tls_enabled %}
+  {% set cert = values.ix_certificates[values.network.certificate_id] %}
+  {% do nginx.configs.add("tls-cert", cert.certificate, "/etc/nginx/certs/cert.pem") %}
+  {% do nginx.configs.add("tls-key", cert.privatekey, "/etc/nginx/certs/key.pem") %}
+{% endif %}
+{% set proxy_port = 8443 if tls_enabled else 8080 %}
+{% do nginx.healthcheck.set_test("curl", {"port": proxy_port, "scheme": "https" if tls_enabled else "http", "path": "/"}) %}
+{% do nginx.add_port(values.network.web_port, {"container_port": proxy_port}) %}
 
 {% for c in [app, scheduler] %}
   {% do c.environment.add_env("APP_ENV", "production") %}
@@ -73,5 +84,9 @@
   {% do app.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
   {% do db.container.depends.add_dependency(values.consts.perms_container_name, "service_completed_successfully") %}
 {% endif %}
-{% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
+{% if tls_enabled %}
+  {% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
+{% else %}
+  {% do tpl.notes.set_body("Connect through your HTTPS reverse proxy at: %s"|format(values.monica.app_url)) %}
+{% endif %}
 {{ tpl.render() | tojson }}
